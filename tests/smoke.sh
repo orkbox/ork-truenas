@@ -45,10 +45,15 @@ slug="$(curl -fsS -b "$cookie" -H 'Content-Type: application/json' -d '{"name":"
   || fail "create project"
 curl -fsS -o /dev/null -b "$cookie" -H 'Content-Type: application/json' -d '{}' \
   "http://127.0.0.1:18080/api/projects/$slug/terminal" || fail "start chat"
+# ttyd starts the session only when a browser connects: open it the same way ttyd does
+docker exec "$NAME" tmux -L ork -f /opt/ork/tmux.conf new-session -d -s "ork-$slug" -c "/data/uploads/$slug" \
+  /opt/ork/ork-chat.sh "$slug" "/data/uploads/$slug" "/data/run/chats/$slug.env" || fail "chat session"
 for _ in $(seq 30); do
-  docker exec "$NAME" pgrep -f 'claude' >/dev/null && break
+  docker exec "$NAME" pgrep -x claude >/dev/null && break
   sleep 1
 done
-docker exec "$NAME" ps -eo user,args | grep -v ' ps ' | sed 's/^/  /'
-docker exec "$NAME" pgrep -f 'ork-chat.sh|claude' >/dev/null || fail "chat process"
+sleep 3
+docker exec "$NAME" ps -eo user,args | grep -E 'ork-chat|claude' | grep -v grep | sed 's/^/  /'
+docker exec "$NAME" tmux -L ork capture-pane -p -t "=ork-$slug:" | grep -v '^\s*$' | head -15 | sed 's/^/  | /'
+docker exec "$NAME" pgrep -x claude >/dev/null || fail "Claude Code not running in the chat"
 echo "smoke test passed"
