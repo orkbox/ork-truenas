@@ -7,7 +7,7 @@
 FROM ubuntu:24.04
 
 ARG ORK_REPO=https://github.com/orkbox/ork.git
-ARG ORK_REF=v0.1.0
+ARG ORK_REF=v0.1.1
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -17,7 +17,8 @@ RUN apt-get update \
 
 RUN groupadd -g 568 ork && useradd -u 568 -g 568 -d /data/home -M -s /bin/bash ork
 
-# Code: read-only, not a git clone (Ork then refuses self-updates: the image is updated instead).
+# Code: read-only, not a git clone: Ork offers no self-update, and with ORK_UPDATE_REMOTE it checks
+# the release tags and says to pull the new image.
 RUN git clone --depth 1 --branch "$ORK_REF" "$ORK_REPO" /opt/ork \
  && rm -rf /opt/ork/.git /opt/ork/logs \
  && ln -s /data/logs /opt/ork/logs \
@@ -34,6 +35,7 @@ ENV ORK_HOME=/data \
     ORK_KB_PORT=19700 \
     ORK_HTTP_PORT=8080 \
     ORK_TLS=off \
+    ORK_UPDATE_REMOTE=https://github.com/orkbox/ork.git \
     PYTHONDONTWRITEBYTECODE=1 \
     LANG=C.UTF-8 \
     TZ=Etc/UTC

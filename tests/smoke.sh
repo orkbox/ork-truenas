@@ -28,6 +28,19 @@ curl -fsS -o /dev/null -b "$cookie" http://127.0.0.1:18080/kb/ || fail "knowledg
 curl -fsS -b "$cookie" http://127.0.0.1:18080/api/auth/me | grep -q '"username": "admin"' || fail "session"
 [ "$(docker exec "$NAME" id -u)" = 568 ] || fail "uid"
 docker exec "$NAME" sh -c 'tmux -V && ttyd --version && git --version' >/dev/null || fail "tools"
+# What the installation offers (Ork >= 0.1.1: features by root helper / systemd)
+docker logs "$NAME" 2>&1 | grep -q 'runs as ork without root, chats too; no systemd: no project apps' \
+  || fail "startup log: run label"
+docker logs "$NAME" 2>&1 | grep -q 'runs as root' && fail "startup log still says 'runs as root'"
+docker logs "$NAME" 2>&1 | grep -q 'Update check failed' && fail "startup log: 'Update check failed'"
+KB=/data/knowledgebase/ork
+docker exec "$NAME" test -f "$KB/how-to.md" || fail "KB page ork/how-to missing"
+docker exec "$NAME" grep -q 'Run a project as root' "$KB/how-to.md" && fail "KB ork/how-to offers 'Run a project as root'"
+docker exec "$NAME" grep -q 'appctl.py install' "$KB/how-to.md" && fail "KB ork/how-to mentions 'appctl.py install'"
+docker exec "$NAME" grep -rl --include='*.md' '<!--' "$KB" && fail "KB pages with '<!--' markers left (above)"
+curl -fsS -b "$cookie" http://127.0.0.1:18080/api/info | grep -q '"version": "'"$(docker exec "$NAME" cat /opt/ork/VERSION)"'"' \
+  || fail "version"
+
 docker exec "$NAME" sh -c 'command -v systemd-run systemctl' | grep -q /usr/local/bin || fail "stand-ins"
 
 # A harness install (provision.py runs it through systemd-run --scope)
@@ -56,4 +69,6 @@ sleep 3
 docker exec "$NAME" ps -eo user,args | grep -E 'ork-chat|claude' | grep -v grep | sed 's/^/  /'
 docker exec "$NAME" tmux -L ork capture-pane -p -t "=ork-$slug:" | grep -v '^\s*$' | head -15 | sed 's/^/  | /'
 docker exec "$NAME" pgrep -x claude >/dev/null || fail "Claude Code not running in the chat"
+echo "update check: $(docker exec "$NAME" cat /data/logs/update-check.json 2>/dev/null || echo '(none yet)')"
+docker logs "$NAME" 2>&1 | grep -q 'Update check failed' && fail "'Update check failed' in the log"
 echo "smoke test passed"

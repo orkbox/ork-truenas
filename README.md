@@ -14,7 +14,7 @@ Status: work in progress. Goal: the TrueNAS Apps catalog (community train).
 | systemd | none: `systemd-run` and `systemctl` in `/usr/local/bin` are small stand-ins (scope → run in the foreground; transient service → run detached; `is-active`/`stop` for those; everything else: no output) |
 | web | nginx on `8080` → Ork on `127.0.0.1:8888`, with the proxy headers Ork expects (as upstream's install.sh) |
 | data | everything in `/data`: `ork.db`, `uploads/` (projects), `knowledgebase/`, `logs/`, `home/` (harness installs and logins), `secrets/vault.key` |
-| code | `/opt/ork`, read-only, not a git clone: Ork's self-update is off, update the image instead |
+| code | `/opt/ork`, read-only, not a git clone: no self-update; `ORK_UPDATE_REMOTE` lets Ork check upstream release tags and say \"pull the new image\" |
 
 ## Settings (environment)
 
