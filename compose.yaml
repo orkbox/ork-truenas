@@ -1,0 +1,16 @@
+# Ork with Docker Compose, e.g. TrueNAS → Apps → Discover → ⋮ → Install via YAML.
+# Before the first start: set the dataset path and the admin password.
+services:
+  ork:
+    image: ghcr.io/orkbox/ork:edge
+    user: "568:568"
+    restart: unless-stopped
+    environment:
+      TZ: Etc/UTC
+      ORK_ADMIN_USER: admin
+      ORK_ADMIN_PASSWORD: "change-me-at-least-10-chars"   # used only on the first start
+      ORK_TLS: "off"          # "on": HTTPS with a self-signed certificate in /data/tls
+    ports:
+      - "30180:8080"          # http://<nas>:30180
+    volumes:
+      - /mnt/tank/apps/ork:/data   # dataset owned by 568:568 (apps)

@@ -1,0 +1,82 @@
+#!/bin/bash
+# Start Ork, its knowledgebase and nginx; exit (so the container restarts) if any of them stops.
+set -euo pipefail
+
+say() { printf '[ork-entrypoint] %s\n' "$*"; }
+die() { say "error: $*" >&2; exit 1; }
+
+[ -w /data ] || die "/data is not writable by uid $(id -u): fix the dataset's permissions"
+mkdir -p /data/home /data/logs /data/uploads /data/secrets /tmp/nginx
+chmod 700 /data/secrets
+
+cd /opt/ork
+
+# ---------- first user ----------
+ADMIN="${ORK_ADMIN_USER:-admin}"
+user_exists() {
+  [ -f /data/ork.db ] || return 1
+  python3 - "$ADMIN" <<'PY'
+import sqlite3, sys
+try:
+    row = sqlite3.connect("/data/ork.db").execute(
+        "SELECT 1 FROM users WHERE username=?", (sys.argv[1],)).fetchone()
+except sqlite3.Error:
+    row = None
+sys.exit(0 if row else 1)
+PY
+}
+if ! user_exists; then
+  if [ -n "${ORK_ADMIN_PASSWORD:-}" ]; then
+    printf '%s\n' "$ORK_ADMIN_PASSWORD" | python3 server.py adduser "$ADMIN"
+    say "created user '$ADMIN'"
+  else
+    pw="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+    printf '%s\n' "$pw" | python3 server.py adduser "$ADMIN"
+    say "created user '$ADMIN' with generated password: $pw"
+    say "(shown once: change it in Ork, or set ORK_ADMIN_PASSWORD before the first start)"
+  fi
+fi
+
+# ---------- nginx ----------
+case "${ORK_TLS}" in
+  off)
+    listen="listen ${ORK_HTTP_PORT};"
+    # Ork's session cookie is always "Secure": over plain HTTP (http://nas-ip:port) the browser
+    # would drop it. Without TLS here, nginx clears the flag (behind an HTTPS reverse proxy the
+    # browser still only sees HTTPS).
+    cookie="proxy_cookie_flags ~ nosecure;"
+    ;;
+  on)
+    cert="${ORK_TLS_CERT:-/data/tls/cert.pem}"; key="${ORK_TLS_KEY:-/data/tls/key.pem}"
+    if [ ! -f "$cert" ] || [ ! -f "$key" ]; then
+      [ "$cert" = /data/tls/cert.pem ] || die "ORK_TLS_CERT/ORK_TLS_KEY not found"
+      mkdir -p /data/tls
+      openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=ork" \
+        -keyout "$key" -out "$cert" 2>/dev/null
+      chmod 600 "$key"
+      say "generated a self-signed certificate in /data/tls"
+    fi
+    listen="listen ${ORK_HTTP_PORT} ssl; ssl_certificate ${cert}; ssl_certificate_key ${key};"
+    cookie=""
+    ;;
+  *) die "ORK_TLS must be 'on' or 'off'" ;;
+esac
+sed -e "s#@LISTEN@#${listen}#" -e "s#@COOKIE@#${cookie}#" -e "s#@ORK_PORT@#${ORK_PORT}#" \
+  /etc/ork/nginx.conf.in > /tmp/nginx/nginx.conf
+
+# ---------- processes ----------
+pids=()
+stop() { kill -TERM "${pids[@]}" 2>/dev/null || true; wait || true; }
+trap 'stop; exit 0' TERM INT
+
+python3 kb.py serve >>/data/logs/kb.log 2>&1 & pids+=($!)
+python3 server.py & pids+=($!)
+nginx -c /tmp/nginx/nginx.conf -e stderr & pids+=($!)
+say "Ork $(cat VERSION) on port ${ORK_HTTP_PORT} (TLS ${ORK_TLS})"
+
+set +e
+wait -n
+rc=$?
+say "a process exited (rc=$rc): stopping"
+stop
+exit "$((rc == 0 ? 1 : rc))"

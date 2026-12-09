@@ -1,0 +1,47 @@
+# nginx in front of Ork (rendered to /tmp/nginx/nginx.conf by ork-entrypoint; runs as uid 568).
+# Same proxy settings as the site upstream's install.sh writes.
+daemon off;
+worker_processes 1;
+pid /tmp/nginx/nginx.pid;
+error_log stderr warn;
+
+events { worker_connections 512; }
+
+http {
+    access_log off;
+    server_tokens off;
+    client_body_temp_path /tmp/nginx/body;
+    proxy_temp_path       /tmp/nginx/proxy;
+    fastcgi_temp_path     /tmp/nginx/fastcgi;
+    uwsgi_temp_path       /tmp/nginx/uwsgi;
+    scgi_temp_path        /tmp/nginx/scgi;
+
+    map $http_upgrade $ork_connection {
+        default upgrade;
+        ''      close;
+    }
+
+    server {
+        @LISTEN@
+        # uploads of any size are streamed to Ork
+        client_max_body_size 0;
+        proxy_request_buffering off;
+
+        location / {
+            proxy_pass         http://127.0.0.1:@ORK_PORT@;
+            proxy_http_version 1.1;
+            proxy_set_header   Host              $http_host;
+            proxy_set_header   X-Real-IP         $remote_addr;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_set_header   X-Forwarded-Host  $http_host;
+            # the chat terminal is a websocket
+            proxy_set_header   Upgrade           $http_upgrade;
+            proxy_set_header   Connection        $ork_connection;
+            proxy_read_timeout  3600s;
+            proxy_send_timeout  3600s;
+            proxy_buffering     off;
+            @COOKIE@
+        }
+    }
+}
