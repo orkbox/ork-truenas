@@ -1,0 +1,36 @@
+#!/bin/bash
+# Stand-in for systemctl in the container (there is no systemd).
+#   is-active UNIT...  -> "active" for a detached job started by the systemd-run stand-in that
+#                         is still running, else "inactive" (exit 3, like systemctl)
+#   stop UNIT...       -> stops such jobs (glob patterns allowed)
+#   anything else      -> no output, success (show, list-units, list-timers, reset-failed,
+#                         daemon-reload…): Ork then sees no units, no timers, no memory figures
+set -uo pipefail
+UNITS_DIR="${ORK_UNITS_DIR:-/tmp/ork-units}"
+args=()
+for a in "$@"; do case "$a" in --user|--quiet|-q|--no-pager|--no-block|--plain|--no-legend|--all) ;; *) args+=("$a") ;; esac; done
+cmd="${args[0]:-}"; units=("${args[@]:1}")
+
+alive() {   # alive UNIT: pid of a running detached job, or nothing
+  local f="$UNITS_DIR/${1%.service}.pid"
+  [ -f "$f" ] && kill -0 "$(cat "$f")" 2>/dev/null && cat "$f"
+}
+
+case "$cmd" in
+  is-active)
+    rc=3
+    for u in "${units[@]+"${units[@]}"}"; do
+      if [ -n "$(alive "$u")" ]; then echo active; rc=0; else echo inactive; fi
+    done
+    exit "$rc" ;;
+  stop|kill)
+    shopt -s nullglob
+    for u in "${units[@]+"${units[@]}"}"; do
+      for f in "$UNITS_DIR"/${u%.service}.pid; do
+        p="$(cat "$f")"; kill -TERM -- "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null || true
+        rm -f "$f"
+      done
+    done
+    exit 0 ;;
+  *) exit 0 ;;
+esac

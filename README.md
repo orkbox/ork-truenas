@@ -11,7 +11,7 @@ Status: work in progress. Goal: the TrueNAS Apps catalog (community train).
 |---|---|
 | user | uid/gid 568 (TrueNAS `apps`), Ork's single-user mode |
 | init | `tini` → `ork-entrypoint` runs `server.py`, `kb.py serve` and nginx; if one stops, the container exits and restarts |
-| systemd | none: Ork falls back to starting its tmux server directly and skips its knowledgebase unit |
+| systemd | none: `systemd-run` and `systemctl` in `/usr/local/bin` are small stand-ins (scope → run in the foreground; transient service → run detached; `is-active`/`stop` for those; everything else: no output) |
 | web | nginx on `8080` → Ork on `127.0.0.1:8888`, with the proxy headers Ork expects (as upstream's install.sh) |
 | data | everything in `/data`: `ork.db`, `uploads/` (projects), `knowledgebase/`, `logs/`, `home/` (harness installs and logins), `secrets/vault.key` |
 | code | `/opt/ork`, read-only, not a git clone: Ork's self-update is off, update the image instead |
@@ -33,7 +33,7 @@ Status: work in progress. Goal: the TrueNAS Apps catalog (community train).
 
 - Project apps (`appctl.py install`, services that stay up): they are systemd units.
 - "Run as root" projects, and the separate harness / seat users (the container is the boundary).
-- Per-chat memory limits (systemd scopes): limit the whole app in TrueNAS instead.
+- Per-chat and per-install memory limits (systemd properties are ignored): limit the whole app in TrueNAS instead.
 - Self-update from the UI.
 - To verify: remote hosts (ssh-agent and mutagen use `systemd-run`), backups to NFS.
 

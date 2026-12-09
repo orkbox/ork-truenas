@@ -1,0 +1,50 @@
+#!/bin/bash
+# Stand-in for systemd-run in the container (there is no systemd). Covers the calls Ork makes:
+#   systemd-run [--user] --scope [opts] [--] CMD...   -> runs CMD in the foreground (exec)
+#   systemd-run [--user] [opts] [--] CMD...           -> runs CMD detached (a "transient service"):
+#                                                        pid in $ORK_UNITS_DIR/<unit>.pid, output
+#                                                        in /data/logs/unit-<unit>.log
+# Resource properties (-p MemoryMax=…, Nice…) are ignored: limit the whole app instead.
+# --setenv and --working-directory are applied.
+set -uo pipefail
+UNITS_DIR="${ORK_UNITS_DIR:-/tmp/ork-units}"
+scope=0 unit="" wd="" envs=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --) shift; break ;;
+    --scope) scope=1 ;;
+    --unit=*) unit="${1#*=}" ;;
+    --unit|-u) unit="${2:-}"; shift ;;
+    --setenv=*) envs+=("${1#*=}") ;;
+    --setenv|-E) envs+=("${2:-}"); shift ;;
+    --working-directory=*) wd="${1#*=}" ;;
+    --working-directory) wd="${2:-}"; shift ;;
+    -p|--property|--description|--slice|--uid|--gid|--nice|--on-calendar|--timer-property|-M|-H)
+      shift ;;
+    -*) ;;    # --user, --quiet, --collect, --wait, --pipe, --property=…, --description=…
+    *) break ;;
+  esac
+  shift
+done
+[ $# -gt 0 ] || { echo "systemd-run (container stand-in): no command" >&2; exit 1; }
+for e in "${envs[@]+"${envs[@]}"}"; do
+  case "$e" in *=*) export "$e" ;; *) [ -n "${!e+x}" ] && export "$e" ;; esac
+done
+[ -n "$wd" ] && { cd "$wd" || exit 1; }
+
+if [ "$scope" = 1 ]; then
+  exec "$@"
+fi
+
+unit="${unit:-run-$$-$(date +%s)}"; unit="${unit%.service}"
+mkdir -p "$UNITS_DIR"
+pidf="$UNITS_DIR/$unit.pid"
+if [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
+  echo "Failed to start transient service unit: Unit $unit.service already exists." >&2
+  exit 1
+fi
+log="/data/logs/unit-${unit}.log"
+[ -d /data/logs ] || log=/dev/null
+setsid "$@" </dev/null >>"$log" 2>&1 &
+echo $! > "$pidf"
+exit 0

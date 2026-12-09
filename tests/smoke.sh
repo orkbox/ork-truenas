@@ -28,4 +28,27 @@ curl -fsS -o /dev/null -b "$cookie" http://127.0.0.1:18080/kb/ || fail "knowledg
 curl -fsS -b "$cookie" http://127.0.0.1:18080/api/auth/me | grep -q '"username": "admin"' || fail "session"
 [ "$(docker exec "$NAME" id -u)" = 568 ] || fail "uid"
 docker exec "$NAME" sh -c 'tmux -V && ttyd --version && git --version' >/dev/null || fail "tools"
+docker exec "$NAME" sh -c 'command -v systemd-run systemctl' | grep -q /usr/local/bin || fail "stand-ins"
+
+# A harness install (provision.py runs it through systemd-run --scope)
+curl -fsS -o /dev/null -b "$cookie" -X POST http://127.0.0.1:18080/api/harnesses/claude/install || fail "install request"
+for _ in $(seq 150); do
+  docker exec "$NAME" grep -q '^# exit code' /data/logs/harness-claude.log 2>/dev/null && break
+  sleep 2
+done
+docker exec "$NAME" tail -n 15 /data/logs/harness-claude.log
+docker exec "$NAME" grep -q '^# exit code 0$' /data/logs/harness-claude.log || fail "Claude Code install"
+
+# A project and its chat (ork-chat.sh runs the harness through systemd-run --scope, inside tmux)
+slug="$(curl -fsS -b "$cookie" -H 'Content-Type: application/json' -d '{"name":"smoke","harness":"claude"}' \
+        http://127.0.0.1:18080/api/projects | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" \
+  || fail "create project"
+curl -fsS -o /dev/null -b "$cookie" -H 'Content-Type: application/json' -d '{}' \
+  "http://127.0.0.1:18080/api/projects/$slug/terminal" || fail "start chat"
+for _ in $(seq 30); do
+  docker exec "$NAME" pgrep -f 'claude' >/dev/null && break
+  sleep 1
+done
+docker exec "$NAME" ps -eo user,args | grep -v ' ps ' | sed 's/^/  /'
+docker exec "$NAME" pgrep -f 'ork-chat.sh|claude' >/dev/null || fail "chat process"
 echo "smoke test passed"
