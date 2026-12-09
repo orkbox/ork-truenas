@@ -3,7 +3,7 @@
 Container image of [Ork](https://github.com/orkbox/ork) and its TrueNAS app catalog entry.
 **Upstream Ork is not modified:** the image installs a pinned release (`ORK_VERSION`) as it is.
 
-Status: private staging. Goal: the TrueNAS Apps catalog (community train).
+Status: work in progress. Goal: the TrueNAS Apps catalog (community train).
 
 ## How it runs
 
