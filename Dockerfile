@@ -4,7 +4,7 @@
 #   No systemd: Ork already falls back to starting its tmux server directly, and skips the
 #   knowledgebase unit; the entrypoint runs kb.py itself. nginx in front sets the proxy
 #   headers Ork expects (it binds to 127.0.0.1 and trusts loopback only without them).
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 ARG ORK_REPO=https://github.com/orkbox/ork.git
 ARG ORK_REF=v0.1.0
@@ -12,7 +12,7 @@ ARG ORK_REF=v0.1.0
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       python3 python3-cryptography git tmux ttyd rsync curl ca-certificates \
-      nginx-light openssl tini openssh-client xz-utils procps iproute2 less \
+      nginx openssl tini openssh-client xz-utils procps iproute2 less \
  && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd -g 568 ork && useradd -u 568 -g 568 -d /data/home -M -s /bin/bash ork
