@@ -4,7 +4,7 @@
 #   No systemd: Ork already falls back to starting its tmux server directly, and skips the
 #   knowledgebase unit; the entrypoint runs kb.py itself. nginx in front sets the proxy
 #   headers Ork expects (it binds to 127.0.0.1 and trusts loopback only without them).
-FROM debian:trixie-slim
+FROM ubuntu:24.04
 
 ARG ORK_REPO=https://github.com/orkbox/ork.git
 ARG ORK_REF=v0.1.0
